@@ -118,6 +118,68 @@ func TestEnsureFromOIDC_EmailIsCaseInsensitive(t *testing.T) {
 	}
 }
 
+func TestDisconnectAllOIDC(t *testing.T) {
+	s := setup(t)
+
+	local, err := s.CreateLocal("linked@example.com", "Linked", "$2a$12$dummyhash", users.RoleAdmin)
+	if err != nil {
+		t.Fatalf("CreateLocal linked user: %v", err)
+	}
+	if _, err := s.EnsureFromOIDC("openid-connect", "old-tenant-subject", "linked@example.com", "Linked"); err != nil {
+		t.Fatalf("link local user: %v", err)
+	}
+	oidcOnly, err := s.EnsureFromOIDC("openid-connect", "oidc-only-subject", "oidc@example.com", "OIDC Only")
+	if err != nil {
+		t.Fatalf("create OIDC-only user: %v", err)
+	}
+	unlinked, err := s.CreateLocal("local@example.com", "Local", "$2a$12$otherhash", users.RoleUser)
+	if err != nil {
+		t.Fatalf("CreateLocal unlinked user: %v", err)
+	}
+
+	n, err := s.DisconnectAllOIDC()
+	if err != nil {
+		t.Fatalf("DisconnectAllOIDC: %v", err)
+	}
+	if n != 2 {
+		t.Fatalf("disconnected users = %d, want 2", n)
+	}
+
+	for _, id := range []int64{local.ID, oidcOnly.ID, unlinked.ID} {
+		u, err := s.GetByID(id)
+		if err != nil {
+			t.Fatalf("GetByID(%d): %v", id, err)
+		}
+		if u.OIDCProvider != nil || u.OIDCSubject != nil {
+			t.Fatalf("user %d still has OIDC link: provider=%v subject=%v", id, u.OIDCProvider, u.OIDCSubject)
+		}
+	}
+
+	got, err := s.GetByID(local.ID)
+	if err != nil {
+		t.Fatalf("reload linked user: %v", err)
+	}
+	if got.PasswordHash != "$2a$12$dummyhash" || got.Role != users.RoleAdmin {
+		t.Fatalf("local credentials or role changed: password=%q role=%q", got.PasswordHash, got.Role)
+	}
+
+	n, err = s.DisconnectAllOIDC()
+	if err != nil {
+		t.Fatalf("second DisconnectAllOIDC: %v", err)
+	}
+	if n != 0 {
+		t.Fatalf("second disconnect changed %d users, want 0", n)
+	}
+
+	relinked, err := s.EnsureFromOIDC("openid-connect", "new-tenant-subject", "linked@example.com", "Linked")
+	if err != nil {
+		t.Fatalf("relink after disconnect: %v", err)
+	}
+	if relinked.ID != local.ID {
+		t.Fatalf("relinked user ID = %d, want original ID %d", relinked.ID, local.ID)
+	}
+}
+
 func TestNotificationPrefDefaults(t *testing.T) {
 	s := setup(t)
 

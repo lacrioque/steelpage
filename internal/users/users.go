@@ -79,6 +79,24 @@ type Store struct {
 
 func New(db *sql.DB) *Store { return &Store{DB: db} }
 
+// DisconnectAllOIDC clears every stored identity-provider link while keeping
+// the user accounts available for email-based linking at their next sign-in.
+func (s *Store) DisconnectAllOIDC() (int64, error) {
+	res, err := s.DB.Exec(`
+		UPDATE users
+		SET oidc_provider = NULL, oidc_subject = NULL
+		WHERE oidc_provider IS NOT NULL OR oidc_subject IS NOT NULL
+	`)
+	if err != nil {
+		return 0, fmt.Errorf("disconnect oidc users: %w", err)
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return 0, fmt.Errorf("count disconnected oidc users: %w", err)
+	}
+	return n, nil
+}
+
 func normalizeEmail(s string) string {
 	return strings.ToLower(strings.TrimSpace(s))
 }

@@ -140,6 +140,16 @@ Those are flagged with a 🔒 in the UI.
 
 `STEELPAGE_BOOTSTRAP_ADMIN=email:password ./steelpage` creates an admin if no admin user exists yet. Safe to leave in your supervisor script — it's a no-op once an admin is present.
 
+### Moving to a new OIDC tenant
+
+Stop Steelpage, then disconnect all stored OAuth/OIDC identity links without deleting accounts or changing local passwords:
+
+```bash
+./steelpage -config ./config.yaml -disconnect-oauth
+```
+
+The command prints the number of affected accounts and exits without starting the server. After configuring the new tenant, users whose new identity has the same email address are re-linked to their existing account on their next OIDC sign-in. Running the command again is safe and changes nothing if no links remain.
+
 ### Locked out of MFA?
 
 Admins can reset another user's MFA from `/admin → Users`. If the only admin lost their authenticator, drop into SQLite directly:

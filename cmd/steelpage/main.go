@@ -40,6 +40,7 @@ import (
 
 func main() {
 	configPath := flag.String("config", "./config.yaml", "path to YAML config file")
+	disconnectOAuth := flag.Bool("disconnect-oauth", false, "disconnect all OAuth/OIDC identities from user accounts and exit")
 	flag.Parse()
 
 	cfg, err := config.Load(*configPath)
@@ -54,6 +55,15 @@ func main() {
 	defer dbConn.Close()
 	if err := db.Migrate(dbConn); err != nil {
 		log.Fatalf("db migrate: %v", err)
+	}
+
+	if *disconnectOAuth {
+		n, err := users.New(dbConn).DisconnectAllOIDC()
+		if err != nil {
+			log.Fatalf("disconnect oauth: %v", err)
+		}
+		log.Printf("auth: disconnected OAuth/OIDC identities from %d account(s)", n)
+		return
 	}
 
 	dist, err := fs.Sub(steelpage.FrontendFS, "frontend/dist")
